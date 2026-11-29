@@ -1,6 +1,6 @@
 [package]
 name = "spherical-wrist"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2024"
 license = "BSD-3-Clause"
 
@@ -13,5 +13,4 @@ glam = "=0.32.1"
 parry3d = "0.27"
 pyo3 = "0.30"
 rayon = "1.12"
-rs-opw-kinematics = { version = "3.0.2", default-features = false, features = ["stroke_planning", "visualization"] }
-rs-read-trimesh = { version = "2.1", features = ["use-parry-27"], default-features = false }
+rs-opw-kinematics = { version = "3.1.0", default-features = false, features = ["stroke_planning", "visualization"] }

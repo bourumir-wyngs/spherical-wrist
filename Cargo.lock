@@ -4621,9 +4621,9 @@ dependencies = [
 
 [[package]]
 name = "rs-opw-kinematics"
-version = "3.0.2"
+version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "556ba641c1a9e1ed0cf039145c74daa2ec949633e73ddb8c41f601714b9cf9fa"
+checksum = "f796dfd25a6ee5e86ab71e989f103eec679478d8956b471bf3d6f5783b1e0b4e"
 dependencies = [
  "anyhow",
  "bevy",
@@ -5017,14 +5017,13 @@ dependencies = [
 
 [[package]]
 name = "spherical-wrist"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "glam",
  "parry3d",
  "pyo3",
  "rayon",
  "rs-opw-kinematics",
- "rs-read-trimesh",
 ]
 
 [[package]]

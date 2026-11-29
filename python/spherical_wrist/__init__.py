@@ -10,7 +10,8 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from os import PathLike
-from typing import Iterable, Optional, Sequence, Tuple, cast
+from pathlib import Path
+from typing import Iterable, Literal, Optional, Self, Sequence, Tuple, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -63,7 +64,9 @@ from ._internal import RRTPlanner as _RRTPlannerInternal
 from ._internal import Robot as _RobotInternal
 from ._internal import SafetyDistances
 from ._internal import TOUCH_ONLY
+from ._internal import UrdfChain as _UrdfChainInternal
 from ._internal import VisualizationHandle as _VisualizationHandleInternal
+from ._internal import from_urdf_chain as _from_urdf_chain_internal
 from ._internal import visualize_robot as _visualize_robot_internal
 from ._internal import visualize_robot_with_safety as _visualize_robot_with_safety_internal
 
@@ -273,6 +276,110 @@ class Frame:
         return self._frame.__repr__()
 
 
+@dataclass(frozen=True)
+class UrdfJointLimit:
+    """A position limit in URDF joint coordinates.
+
+    ``kind`` is ``"bounded"``, ``"continuous"``, or ``"unspecified"``.
+    Bounded limits have ``lower`` and ``upper`` in their chain's angle unit;
+    the other kinds have ``None`` for both endpoints and permit any turn.
+    """
+
+    kind: Literal["bounded", "continuous", "unspecified"]
+    lower: Optional[float]
+    upper: Optional[float]
+
+
+@dataclass(frozen=True)
+class UrdfChain:
+    """Imported OPW geometry, frames, and limits for a selected URDF chain.
+
+    Create with :func:`from_urdf_chain`. Joint order follows the six rotary
+    joints from the requested base link to the tip link. Distances are meters;
+    model offsets and limit endpoints follow ``degrees``. The properties are
+    read-only, and each frame access returns a separate SciPy transform.
+    """
+
+    _chain: _UrdfChainInternal
+
+    @property
+    def degrees(self) -> bool:
+        """Whether model offsets, limits, and robot joints use degrees."""
+        return self._chain.degrees
+
+    @property
+    def kinematic_model(self) -> KinematicModel:
+        """OPW parameters, with offsets in this chain's angle unit."""
+        return self._chain.kinematic_model
+
+    @property
+    def base(self) -> RigidTransform:
+        """Pose of the OPW base in the requested URDF base link."""
+        return RigidTransform.from_matrix(np.asarray(self._chain.base))
+
+    @property
+    def tool(self) -> RigidTransform:
+        """Pose of the requested URDF tip in the OPW flange frame."""
+        return RigidTransform.from_matrix(np.asarray(self._chain.tool))
+
+    @property
+    def limits(self) -> tuple[UrdfJointLimit, ...]:
+        """Six imported limits in path order, before solver conversion."""
+        return tuple(UrdfJointLimit(*limit) for limit in self._chain.limits)
+
+    def constraints(self, sorting_weight: float = BY_PREV) -> Constraints:
+        """Convert imported limits using the Rust reader's solver semantics.
+
+        Bounded ranges shorter than one turn repeat each turn. Ranges of one
+        turn or more have absolute stops. For exactly one turn, the reader
+        slightly widens one solver endpoint; ``limits`` retains the declared
+        endpoints. Equal bounded endpoints raise ``ValueError``. Continuous
+        and unspecified limits permit any turn.
+
+        The returned ``Constraints`` uses its usual ``radians`` arguments,
+        independently of this chain's ``degrees`` setting.
+        """
+        return self._chain.constraints(sorting_weight)
+
+    def to_robot(self, sorting_weight: float = BY_PREV) -> Robot:
+        """Build a solver whose poses express the tip in the requested base.
+
+        The imported tool is a constructor tool, so per-call ``tool`` or
+        ``ee_transform`` overrides are rejected as for any configured Robot.
+        Intermediate joint poses use OPW frames, not URDF link frames.
+        """
+        return Robot(
+            self.kinematic_model,
+            degrees=self.degrees,
+            base=self.base,
+            tool=self.tool,
+            constraints=self.constraints(sorting_weight),
+        )
+
+
+def from_urdf_chain(
+    xml: str,
+    base_link: str,
+    tip_link: str,
+    *,
+    degrees: bool = True,
+) -> UrdfChain:
+    """Extract a six-axis OPW arm from an expanded URDF 1.0 document.
+
+    ``base_link`` and ``tip_link`` are exact link names, with the base an
+    ancestor of the tip. Fixed joints anywhere on the path are composed;
+    side branches and transmission joint references are ignored. The input
+    must already be expanded XML: Xacro processing is not performed.
+
+    Imports kinematics and position limits, without loading visual or
+    collision meshes. Malformed documents, invalid paths, unsupported
+    joints, and geometry outside the OPW layout raise ``ValueError``.
+    URDF angles are read as radians, then offsets and limit endpoints are
+    exposed in degrees by default. Set ``degrees=False`` for radians.
+    """
+    return UrdfChain(_from_urdf_chain_internal(xml, base_link, tip_link, degrees))
+
+
 class Robot:
     """Robot kinematics with SciPy RigidTransform integration."""
 
@@ -315,6 +422,56 @@ class Robot:
         self._frame = frame
         self._parallelogram = parallelogram
         self._constraints = constraints
+
+    @classmethod
+    def from_urdf(
+        cls,
+        xml: str,
+        base_link: str,
+        tip_link: str,
+        *,
+        degrees: bool = True,
+        sorting_weight: float = BY_PREV,
+    ) -> Self:
+        """Build a robot from expanded URDF XML and exact base/tip link names.
+
+        Includes the imported base and tool frames and joint constraints.
+        Poses express the selected tip in the selected base; joint angles
+        use degrees by default. See :func:`from_urdf_chain` to inspect the
+        imported model and limits before building a solver.
+        """
+        chain = from_urdf_chain(xml, base_link, tip_link, degrees=degrees)
+        return cls(
+            chain.kinematic_model,
+            degrees=chain.degrees,
+            base=chain.base,
+            tool=chain.tool,
+            constraints=chain.constraints(sorting_weight),
+        )
+
+    @classmethod
+    def from_urdf_file(
+        cls,
+        path: PathInput,
+        base_link: str,
+        tip_link: str,
+        *,
+        degrees: bool = True,
+        sorting_weight: float = BY_PREV,
+    ) -> Self:
+        """Read a UTF-8 expanded URDF file and build the selected arm.
+
+        Accepts a string or path-like object. File access errors propagate
+        as ``OSError`` subclasses; invalid URDF raises ``ValueError``.
+        Xacro files must be expanded before importing. Meshes are not loaded.
+        """
+        return cls.from_urdf(
+            Path(path).read_text(encoding="utf-8"),
+            base_link,
+            tip_link,
+            degrees=degrees,
+            sorting_weight=sorting_weight,
+        )
 
     @property
     def degrees(self) -> bool:
@@ -1311,7 +1468,10 @@ __all__ = [
     "SafetyDistances",
     "TOUCH_ONLY",
     "TcpBox",
+    "UrdfChain",
+    "UrdfJointLimit",
     "VisualizationHandle",
+    "from_urdf_chain",
     "visualize_robot",
     "visualize_robot_with_safety",
 ]

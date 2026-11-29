@@ -3,6 +3,13 @@
 `KinematicModel` describes a six-axis OPW robot. The same model can be used
 with plain `Robot` kinematics or with `KinematicsWithShape`.
 
+## Import From URDF
+
+Use `Robot.from_urdf_file("robot.urdf", "base_link", "tool0")` to load an
+expanded URDF, or `from_urdf_chain(xml, "base_link", "tool0")` to inspect its
+model, limits, and base/tool transforms first. See [Importing URDF](urdf.md)
+for supported six-axis geometry, units, and joint-limit behavior.
+
 ## Parameters
 
 The seven OPW geometry parameters are:

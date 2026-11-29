@@ -71,6 +71,8 @@ The same script is in [python/examples/readme_intro.py](https://github.com/bouru
 ## What It Does
 
 - analytical forward and inverse kinematics for spherical-wrist industrial arms
+- URDF import by base and tip link, including fixed adapters, joint limits,
+  and base/tool transforms
 - continuing inverse kinematics that handles wrist singularities with a
   previous joint position
 - optional joint constraints and solution ranking
@@ -208,6 +210,7 @@ Windows:
 - [Quickstart](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/quickstart.md)
 - [Core Concepts](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/concepts.md)
 - [Robot Models](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/robots.md)
+- [Importing URDF](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/urdf.md)
 - [Transforms And Units](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/transforms-and-units.md)
 - [Bulk Inverse Kinematics](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/bulk-inverse.md)
 - [Jacobian](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/jacobian.md)

@@ -17,6 +17,13 @@ Python wrapper docstrings for exact signatures.
 `Robot`
 : Kinematics-only robot.
 
+`UrdfChain`
+: Imported OPW model, base/tool transforms, and six position limits.
+
+`UrdfJointLimit`
+: Imported limit with `kind` (`"bounded"`, `"continuous"`, or `"unspecified"`)
+  and optional `lower`/`upper` endpoints.
+
 `Frame`
 : Working-frame retargeting transform. Build with `Frame.from_tie(...)` when
   the measured target tie points may include uniform scale.
@@ -119,6 +126,8 @@ Robot(
 
 Main methods:
 
+- `from_urdf(xml, base_link, tip_link, *, degrees=True, sorting_weight=BY_PREV)`
+- `from_urdf_file(path, base_link, tip_link, *, degrees=True, sorting_weight=BY_PREV)`
 - `forward(joints, tool=None, ee_transform=None)`
 - `inverse(pose, current_joints=None, tool=None, ee_transform=None)`
 - `inverse_multiple(poses, ee_transform=None, *, tool=None)`
@@ -140,6 +149,23 @@ solutions. Every pose is solved independently using the behavior of
 in Rust with the GIL released. See
 [Bulk Inverse Kinematics](bulk-inverse.md) for input examples, memory usage,
 and handling `BatchPoseError` by pose index.
+
+## URDF Import
+
+```python
+from_urdf_chain(xml, base_link, tip_link, *, degrees=True) -> UrdfChain
+```
+
+Read-only chain properties: `degrees`, `kinematic_model`, `base`, `tool`,
+`limits`. Model offsets and limit endpoints use the selected angle unit;
+base/tool transforms are SciPy `RigidTransform` values with translations in
+meters. Limit endpoints are `None` for unrestricted joints.
+
+- `chain.constraints(sorting_weight=BY_PREV) -> Constraints`
+- `chain.to_robot(sorting_weight=BY_PREV) -> Robot`
+
+See [Importing URDF](urdf.md) for path selection, supported geometry,
+base/tool composition, and conversion of raw bounds into solver constraints.
 
 ## `Frame`
 

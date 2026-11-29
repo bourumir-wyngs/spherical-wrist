@@ -22,6 +22,7 @@ use rs_opw_kinematics::kinematic_traits::{
 };
 use rs_opw_kinematics::kinematics_impl::OPWKinematics;
 use rs_opw_kinematics::kinematics_with_shape::KinematicsWithShape as RsKinematicsWithShape;
+use rs_opw_kinematics::load_trimesh;
 use rs_opw_kinematics::parallelogram::Parallelogram as RsParallelogram;
 use rs_opw_kinematics::parameters::opw_kinematics::Parameters;
 use rs_opw_kinematics::pose::{Pose32, Twist, Wrench};
@@ -32,7 +33,6 @@ use rs_opw_kinematics::visualization::{
     visualize_robot_async as rs_visualize_robot_async,
     visualize_robot_with_safety_async as rs_visualize_robot_with_safety_async,
 };
-use rs_read_trimesh::load_trimesh;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -51,6 +51,7 @@ mod parallelogram;
 mod robot;
 mod rrt_planner;
 mod safety_distances;
+mod urdf;
 mod visualization;
 
 pub(crate) use annotated_joints::AnnotatedJoints;
@@ -119,7 +120,9 @@ fn spherical_wrist(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Robot>()?;
     m.add_class::<RRTPlanner>()?;
     m.add_class::<SafetyDistances>()?;
+    m.add_class::<urdf::UrdfChain>()?;
     m.add_class::<VisualizationHandle>()?;
+    m.add_function(wrap_pyfunction!(urdf::from_urdf_chain, m)?)?;
     m.add_function(wrap_pyfunction!(visualize_robot, m)?)?;
     m.add_function(wrap_pyfunction!(visualize_robot_with_safety, m)?)?;
     Ok(())

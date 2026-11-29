@@ -1,4 +1,4 @@
-from typing import List, Tuple, Optional
+from typing import List, Literal, Tuple, Optional
 
 import numpy as np
 import numpy.typing as npt
@@ -108,6 +108,37 @@ class Constraints:
     def random_joints(self, radians: bool = False) -> Joints: ...
 
     def __repr__(self) -> str: ...
+
+
+class UrdfChain:
+    @property
+    def degrees(self) -> bool: ...
+
+    @property
+    def kinematic_model(self) -> KinematicModel: ...
+
+    @property
+    def base(self) -> Matrix4: ...
+
+    @property
+    def tool(self) -> Matrix4: ...
+
+    @property
+    def limits(
+        self,
+    ) -> List[
+        Tuple[Literal["bounded", "continuous", "unspecified"], Optional[float], Optional[float]]
+    ]: ...
+
+    def constraints(self, sorting_weight: float = 0.0) -> Constraints: ...
+
+
+def from_urdf_chain(
+    xml: str,
+    base_link: str,
+    tip_link: str,
+    degrees: bool = True,
+) -> UrdfChain: ...
 
 
 class SafetyDistances:

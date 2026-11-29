@@ -88,6 +88,10 @@ impl Constraints {
 }
 
 impl Constraints {
+    pub(crate) fn from_rs_constraints(constraints: RsConstraints) -> Self {
+        Self { constraints }
+    }
+
     pub(crate) fn to_rs_constraints(self) -> RsConstraints {
         self.constraints
     }

@@ -19,6 +19,24 @@ pub(crate) struct KinematicModel {
 }
 
 impl KinematicModel {
+    pub(crate) fn from_parameters(parameters: Parameters, degrees: bool) -> Self {
+        Self {
+            a1: parameters.a1,
+            a2: parameters.a2,
+            b: parameters.b,
+            c1: parameters.c1,
+            c2: parameters.c2,
+            c3: parameters.c3,
+            c4: parameters.c4,
+            offsets: if degrees {
+                parameters.offsets.map(f64::to_degrees)
+            } else {
+                parameters.offsets
+            },
+            flip_axes: parameters.sign_corrections.map(|sign| sign < 0),
+        }
+    }
+
     pub(crate) fn to_parameters(&self, degrees: bool) -> Parameters {
         Parameters {
             a1: self.a1,
