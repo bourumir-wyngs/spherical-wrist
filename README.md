@@ -1,7 +1,7 @@
 # spherical-wrist
 
 `spherical-wrist` is a Python package for six-axis industrial robot
-kinematics, collision checking, path planning, and visualization.
+kinematics, collision checking, path planning, and visualization. It support robots with spherical wrist (three concurrent axes of the wrist intersect at a single point).
 
 `spherical-wrist` is backed by the [rs-opw-kinematics](https://github.com/bourumir-wyngs/rs-opw-kinematics) crate. It wraps the
 same Rust library as [py-opw-kinematics](https://github.com/CEAD-group/py-opw-kinematics), but exposes a broader API surface:
