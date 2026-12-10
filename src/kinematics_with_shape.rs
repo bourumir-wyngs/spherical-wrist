@@ -200,6 +200,41 @@ impl KinematicsWithShape {
         bulk_inverse::inverse_multiple(py, poses, &self.robot, self.degrees, |pose| pose)
     }
 
+    /// Classify a joint configuration in OPW model coordinates.
+    fn branch(&self, joints: Joints) -> PyResult<Option<Branch>> {
+        let joints = joints_to_internal(joints, self.degrees)?;
+        Ok(self.robot.branch(&joints).map(Branch))
+    }
+
+    /// Solve all eight analytical branches. Use collides to check a verified candidate.
+    #[pyo3(signature = (pose, reference=None))]
+    fn ik(&self, pose: [[f64; 4]; 4], reference: Option<Joints>) -> PyResult<[IKResult; 8]> {
+        let pose = matrix_to_pose(pose)?;
+        let reference =
+            transpose_option(reference, |joints| joints_to_internal(joints, self.degrees))?;
+        Ok(solve_ik(
+            &self.robot,
+            &pose,
+            reference.as_ref(),
+            self.degrees,
+        ))
+    }
+
+    /// Solve all eight analytical branches for each independent pose in parallel.
+    #[pyo3(signature = (poses, reference=None))]
+    fn ik_multiple(
+        &self,
+        py: Python<'_>,
+        poses: &Bound<'_, PyAny>,
+        reference: Option<Joints>,
+    ) -> PyResult<Vec<[IKResult; 8]>> {
+        let reference =
+            transpose_option(reference, |joints| joints_to_internal(joints, self.degrees))?;
+        bulk_inverse::map_poses(py, poses, |pose| {
+            solve_ik(&self.robot, &pose, reference.as_ref(), self.degrees)
+        })
+    }
+
     #[pyo3(signature = (pose, previous_joints))]
     fn inverse_continuing(
         &self,

@@ -9,8 +9,8 @@ name = "spherical_wrist"
 crate-type = ["cdylib"]
 
 [dependencies]
-glam = "=0.32.1"
+glam = "0.33"
 parry3d = "0.31"
 pyo3 = "0.30"
 rayon = "1.12"
-rs-opw-kinematics = { version = "3.2.0", default-features = false, features = ["stroke_planning", "visualization"] }
+rs-opw-kinematics = { version = "3.3.0", default-features = false, features = ["stroke_planning", "visualization", "xacro"] }

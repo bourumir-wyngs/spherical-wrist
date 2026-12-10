@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
-from typing import Iterable, Literal, Optional, Self, Sequence, Tuple, cast
+from typing import Iterable, Literal, Mapping, Optional, Self, Sequence, Tuple, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -20,6 +20,7 @@ from scipy.spatial.transform import RigidTransform
 from ._internal import BY_CONSTRAINTS
 from ._internal import BY_PREV
 from ._internal import BatchPoseError
+from ._internal import Branch
 from ._internal import CHECK_MODE_ALL
 from ._internal import CHECK_MODE_FIRST_COLLISION_ONLY
 from ._internal import CHECK_MODE_NO_CHECK
@@ -31,6 +32,7 @@ from ._internal import DEFAULT_MAX_SOLUTIONS_AWAIT
 from ._internal import DEFAULT_TRANSITION_COSTS
 from ._internal import ENV_START_IDX
 from ._internal import Frame as _FrameInternal
+from ._internal import IKResult
 from ._internal import J1
 from ._internal import J2
 from ._internal import J3
@@ -67,6 +69,7 @@ from ._internal import TOUCH_ONLY
 from ._internal import UrdfChain as _UrdfChainInternal
 from ._internal import VisualizationHandle as _VisualizationHandleInternal
 from ._internal import from_urdf_chain as _from_urdf_chain_internal
+from ._internal import import_xacro as _import_xacro_internal
 from ._internal import visualize_robot as _visualize_robot_internal
 from ._internal import visualize_robot_with_safety as _visualize_robot_with_safety_internal
 
@@ -294,8 +297,8 @@ class UrdfJointLimit:
 class UrdfChain:
     """Imported OPW geometry, frames, and limits for a selected URDF chain.
 
-    Create with :func:`from_urdf_chain`. Joint order follows the six rotary
-    joints from the requested base link to the tip link. Distances are meters;
+    Create with :func:`from_urdf_chain` or :func:`import_xacro`. Joint order
+    follows the six rotary joints from the base link to the tip. Distances are meters;
     model offsets and limit endpoints follow ``degrees``. The properties are
     read-only, and each frame access returns a separate SciPy transform.
     """
@@ -348,13 +351,7 @@ class UrdfChain:
         ``ee_transform`` overrides are rejected as for any configured Robot.
         Intermediate joint poses use OPW frames, not URDF link frames.
         """
-        return Robot(
-            self.kinematic_model,
-            degrees=self.degrees,
-            base=self.base,
-            tool=self.tool,
-            constraints=self.constraints(sorting_weight),
-        )
+        return Robot._from_chain(self, sorting_weight)
 
 
 def from_urdf_chain(
@@ -378,6 +375,26 @@ def from_urdf_chain(
     exposed in degrees by default. Set ``degrees=False`` for radians.
     """
     return UrdfChain(_from_urdf_chain_internal(xml, base_link, tip_link, degrees))
+
+
+def import_xacro(
+    path: PathInput,
+    base_link: str,
+    tip_link: str,
+    *,
+    packages: Mapping[str, PathInput] | None = None,
+    degrees: bool = True,
+) -> UrdfChain:
+    """Expand a Xacro file and import a chain between two expanded link names.
+
+    Pass the main file that instantiates the robot. Relative includes resolve
+    from their containing file. Map each ``$(find package)`` name to an
+    absolute package directory in ``packages``. Includes and YAML loads may
+    read other files accessible to the process. Expansion or chain errors
+    raise ``ValueError``.
+    """
+    directories = {} if packages is None else dict(packages)
+    return UrdfChain(_import_xacro_internal(path, base_link, tip_link, directories, degrees))
 
 
 class Robot:
@@ -424,6 +441,31 @@ class Robot:
         self._constraints = constraints
 
     @classmethod
+    def _from_chain(cls, chain: UrdfChain, sorting_weight: float) -> Self:
+        return cls(
+            chain.kinematic_model,
+            degrees=chain.degrees,
+            base=chain.base,
+            tool=chain.tool,
+            constraints=chain.constraints(sorting_weight),
+        )
+
+    @classmethod
+    def from_xacro(
+        cls,
+        path: PathInput,
+        base_link: str,
+        tip_link: str,
+        *,
+        packages: Mapping[str, PathInput] | None = None,
+        degrees: bool = True,
+        sorting_weight: float = BY_PREV,
+    ) -> Self:
+        """Build a robot using the frames and limits from :func:`import_xacro`."""
+        chain = import_xacro(path, base_link, tip_link, packages=packages, degrees=degrees)
+        return cls._from_chain(chain, sorting_weight)
+
+    @classmethod
     def from_urdf(
         cls,
         xml: str,
@@ -441,13 +483,7 @@ class Robot:
         imported model and limits before building a solver.
         """
         chain = from_urdf_chain(xml, base_link, tip_link, degrees=degrees)
-        return cls(
-            chain.kinematic_model,
-            degrees=chain.degrees,
-            base=chain.base,
-            tool=chain.tool,
-            constraints=chain.constraints(sorting_weight),
-        )
+        return cls._from_chain(chain, sorting_weight)
 
     @classmethod
     def from_urdf_file(
@@ -463,7 +499,7 @@ class Robot:
 
         Accepts a string or path-like object. File access errors propagate
         as ``OSError`` subclasses; invalid URDF raises ``ValueError``.
-        Xacro files must be expanded before importing. Meshes are not loaded.
+        For Xacro input, use :meth:`from_xacro`.
         """
         return cls.from_urdf(
             Path(path).read_text(encoding="utf-8"),
@@ -535,6 +571,48 @@ class Robot:
         tool_matrix = None if tool_transform is None else tool_transform.as_matrix()
         solutions = self._robot.inverse(pose.as_matrix(), current_joints, tool_matrix)
         return [cast(Joints, tuple(solution)) for solution in solutions]
+
+    def branch(self, joints: Joints) -> Branch | None:
+        """Classify the shoulder, elbow and wrist of a joint configuration."""
+        return self._robot.branch(joints)
+
+    def ik(
+        self,
+        pose: RigidTransform,
+        reference: Joints | None = None,
+        ee_transform: Optional[RigidTransform] = None,
+        *,
+        tool: Optional[RigidTransform] = None,
+    ) -> list[IKResult]:
+        """Return all eight analytical branches for one TCP pose in branch-index order.
+
+        Each result includes geometry and joint-limit diagnostics. An optional
+        six-angle reference guides the choice of whole turns and singular
+        representatives. By default the solver uses the joint-limit centers.
+        Joints and limit margins use this robot's angle unit.
+        """
+        tool_transform = _resolve_tool(tool=tool, ee_transform=ee_transform)
+        tool_matrix = None if tool_transform is None else tool_transform.as_matrix()
+        return self._robot.ik(pose.as_matrix(), reference, tool_matrix)
+
+    def ik_multiple(
+        self,
+        poses: RigidTransform | Sequence[RigidTransform],
+        reference: Joints | None = None,
+        ee_transform: Optional[RigidTransform] = None,
+        *,
+        tool: Optional[RigidTransform] = None,
+    ) -> list[list[IKResult]]:
+        """Solve each TCP pose independently in parallel with the GIL released.
+
+        Accepts the same pose inputs as ``inverse_multiple``. Each input has
+        eight ``ik`` results, including unreachable branches. The reference
+        and per-call tool apply to every pose. Empty input returns an empty
+        list. A rejected matrix raises ``BatchPoseError`` with its input index.
+        """
+        tool_transform = _resolve_tool(tool=tool, ee_transform=ee_transform)
+        tool_matrix = None if tool_transform is None else tool_transform.as_matrix()
+        return self._robot.ik_multiple(_pose_matrices(poses), reference, tool_matrix)
 
     def inverse_multiple(
         self,
@@ -744,6 +822,35 @@ class KinematicsWithShape:
         """Compute collision-filtered inverse kinematics for a TCP pose."""
         solutions = self._robot.inverse(pose.as_matrix(), current_joints)
         return [cast(Joints, tuple(solution)) for solution in solutions]
+
+    def branch(self, joints: Joints) -> Branch | None:
+        """Classify the shoulder, elbow and wrist of a joint configuration."""
+        return self._robot.branch(joints)
+
+    def ik(
+        self, pose: RigidTransform, reference: Joints | None = None
+    ) -> list[IKResult]:
+        """Return all eight analytical branches and their geometry and limit diagnostics.
+
+        Reference angles and results follow the robot's angle unit as in
+        ``Robot.ik``. Call ``collides(result.joints)`` to check scene clearance
+        for a verified branch that meets its joint limits.
+        """
+        return self._robot.ik(pose.as_matrix(), reference)
+
+    def ik_multiple(
+        self,
+        poses: RigidTransform | Sequence[RigidTransform],
+        reference: Joints | None = None,
+    ) -> list[list[IKResult]]:
+        """Run ``ik`` in parallel for each pose, preserving all eight branches.
+
+        Accepts the same inputs and reports the same indexed validation errors
+        as ``inverse_multiple``. Each pose uses the same optional reference.
+        The returned diagnostics cover geometry and joint limits. Use
+        ``collides`` to evaluate individual configurations against the scene.
+        """
+        return self._robot.ik_multiple(_pose_matrices(poses), reference)
 
     def inverse_multiple(
         self,
@@ -1417,6 +1524,7 @@ def _without_final_park(path: list[AnnotatedJoints]) -> list[AnnotatedJoints]:
 __all__ = [
     "AnnotatedJoints",
     "BatchPoseError",
+    "Branch",
     "BY_CONSTRAINTS",
     "BY_PREV",
     "CHECK_MODE_ALL",
@@ -1429,6 +1537,7 @@ __all__ = [
     "DEFAULT_TRANSITION_COSTS",
     "ENV_START_IDX",
     "Frame",
+    "IKResult",
     "J1",
     "J2",
     "J3",
@@ -1472,6 +1581,7 @@ __all__ = [
     "UrdfJointLimit",
     "VisualizationHandle",
     "from_urdf_chain",
+    "import_xacro",
     "visualize_robot",
     "visualize_robot_with_safety",
 ]

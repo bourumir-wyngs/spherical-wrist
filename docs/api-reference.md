@@ -128,9 +128,13 @@ Main methods:
 
 - `from_urdf(xml, base_link, tip_link, *, degrees=True, sorting_weight=BY_PREV)`
 - `from_urdf_file(path, base_link, tip_link, *, degrees=True, sorting_weight=BY_PREV)`
+- `from_xacro(path, base_link, tip_link, *, packages=None, degrees=True, sorting_weight=BY_PREV)`
 - `forward(joints, tool=None, ee_transform=None)`
 - `inverse(pose, current_joints=None, tool=None, ee_transform=None)`
 - `inverse_multiple(poses, ee_transform=None, *, tool=None)`
+- `branch(joints) -> Branch | None`
+- `ik(pose, reference=None, ee_transform=None, *, tool=None) -> list[IKResult]`
+- `ik_multiple(poses, reference=None, ee_transform=None, *, tool=None) -> list[list[IKResult]]`
 - `inverse_continuing(pose, previous_joints, tool=None, ee_transform=None)`
 - `inverse_5dof(pose, j6=0.0, tool=None, ee_transform=None)`
 - `inverse_continuing_5dof(pose, previous_joints, tool=None, ee_transform=None)`
@@ -139,6 +143,12 @@ Main methods:
 `frame` accepts either a SciPy `RigidTransform` or `Frame.from_tie(...)`.
 Base and tool transforms are rigid. A `Frame` may include uniform scale and is
 applied to the final TCP pose.
+
+`branch` identifies a joint configuration by its shoulder, elbow and wrist
+choices. `ik` and `ik_multiple` return eight slots per pose indexed by
+`Branch.index`. Each `IKResult` includes the branch, joints, geometry status,
+joint-limit diagnostics, singularities, recovery methods and branch family.
+See the [result field reference](bulk-inverse.md#inspecting-configurations).
 
 `inverse_multiple` accepts a SciPy `RigidTransform` stack or a sequence of
 transforms and returns `list[list[Joints]]`, with one list of constraint-filtered
@@ -150,10 +160,11 @@ in Rust with the GIL released. See
 [Bulk Inverse Kinematics](bulk-inverse.md) for input examples, memory usage,
 and handling `BatchPoseError` by pose index.
 
-## URDF Import
+## URDF and Xacro Import
 
 ```python
 from_urdf_chain(xml, base_link, tip_link, *, degrees=True) -> UrdfChain
+import_xacro(path, base_link, tip_link, *, packages=None, degrees=True) -> UrdfChain
 ```
 
 Read-only chain properties: `degrees`, `kinematic_model`, `base`, `tool`,
@@ -213,6 +224,9 @@ Main methods:
 - `forward`
 - `inverse`
 - `inverse_multiple(poses)`
+- `branch(joints)`
+- `ik(pose, reference=None)`
+- `ik_multiple(poses, reference=None)`
 - `inverse_continuing`
 - `inverse_5dof`
 - `inverse_continuing_5dof`
@@ -228,6 +242,10 @@ Main methods:
 and additionally filters solutions using the shaped robot's configured
 collision and safety policy. Setting safety mode to `"no_check"` disables
 collision checks, as it does for scalar `inverse`.
+
+`ik` and `ik_multiple` retain all analytical branches. Check a verified
+candidate's `violated_joints` and call `collides(candidate.joints)` to
+determine whether the configuration is usable in the current scene.
 
 ## Planners
 

@@ -6,7 +6,7 @@ pyo3::create_exception!(
     spherical_wrist,
     BatchPoseError,
     PyValueError,
-    "A pose matrix rejected by inverse_multiple. The pose_index attribute is the zero-based index within the supplied batch."
+    "A pose matrix rejected by a bulk inverse solver. The pose_index attribute is the zero-based index within the supplied batch."
 );
 
 // Returning Rust tuples creates the public Python joint tuples directly, without
@@ -20,6 +20,20 @@ pub(crate) fn inverse_multiple(
     degrees: bool,
     transform_pose: impl Fn(Pose) -> Pose + Send + Sync,
 ) -> PyResult<Vec<Vec<JointTuple>>> {
+    map_poses(py, matrices, |pose| {
+        let solutions = robot.inverse(&transform_pose(pose));
+        solutions_from_internal(solutions, degrees)
+            .into_iter()
+            .map(array_to_tuple)
+            .collect()
+    })
+}
+
+pub(crate) fn map_poses<T: Send>(
+    py: Python<'_>,
+    matrices: &Bound<'_, PyAny>,
+    solve: impl Fn(Pose) -> T + Send + Sync,
+) -> PyResult<Vec<T>> {
     // Copy the numeric buffer while attached. Rayon must never borrow mutable
     // NumPy storage that another Python thread could change after we detach.
     // The buffer protocol avoids extracting 16 Python floats per input pose.
@@ -32,9 +46,8 @@ pub(crate) fn inverse_multiple(
     };
 
     let result = py.detach(move || {
-        // This indexed iterator preserves the input order, including poses with
-        // no solutions. Validate, solve, filter, and convert units in Rust with
-        // the GIL released. All workers share the same immutable solver/meshes.
+        // The indexed iterator preserves input order, including unreachable poses.
+        // Workers validate and solve each pose while the GIL is released.
         matrices
             .par_chunks_exact(16)
             .enumerate()
@@ -43,12 +56,7 @@ pub(crate) fn inverse_multiple(
                     std::array::from_fn(|column| values[row * 4 + column])
                 });
                 let pose = matrix_to_pose(matrix).map_err(|error| (index, error))?;
-                let pose = transform_pose(pose);
-                let solutions = robot.inverse(&pose);
-                Ok(solutions_from_internal(solutions, degrees)
-                    .into_iter()
-                    .map(array_to_tuple)
-                    .collect())
+                Ok(solve(pose))
             })
             .collect::<Result<Vec<_>, _>>()
     });

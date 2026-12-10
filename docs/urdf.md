@@ -1,4 +1,4 @@
-# Importing URDF
+# Importing URDF and Xacro
 
 Load a six-axis OPW arm from an expanded URDF 1.0 document. Choose the base
 and tip by their exact link names; the base must be an ancestor of the tip.
@@ -18,7 +18,36 @@ solutions = robot.inverse(pose)
 Use `Robot.from_urdf(xml, base_link, tip_link, *, degrees=True,
 sorting_weight=BY_PREV)` when the XML is already a string. Both constructors
 use the chain importer introduced in `rs-opw-kinematics` 3.1.0.
-Expand Xacro before calling them; they do not evaluate macros or expressions.
+
+## Importing a Xacro File
+
+Pass the main file that instantiates the arm to `Robot.from_xacro`. Use the
+link names produced by macro expansion, including any prefix. Map package
+names used by `$(find package)` to absolute package directories.
+
+```python
+from pathlib import Path
+from spherical_wrist import Robot
+
+support = Path("fanuc_resources").resolve()
+robot = Robot.from_xacro(
+    "m6ib.xacro", "arm_base_link", "arm_tool0",
+    packages={"fanuc_resources": support},
+)
+```
+
+Try the [runnable Python example with the bundled FANUC model](../python/examples/xacro_import.py).
+
+`import_xacro(path, base_link, tip_link, *, packages=None, degrees=True)`
+returns an inspectable `UrdfChain`. Both entry points expand macros,
+expressions and relative includes in Rust. Relative includes resolve from
+their containing file. Package lookup uses only the supplied mapping.
+Choose trusted input files because includes and YAML loads can read files
+outside the package directories.
+
+The Xacro importer requires both position bounds or neither. Explicit
+revolute bounds must be finite and strictly increasing. Invalid package
+mappings, file or expansion errors, and invalid chains raise `ValueError`.
 
 ## Inspect The Imported Chain
 

@@ -11,6 +11,7 @@ readme = "README.md"
 license = "BSD-3-Clause"
 license-files = [
     "LICENSE",
+    "python/examples/assets/fanuc/LICENSE.txt",
     "python/examples/assets/staubli/LICENSE",
 ]
 authors = [

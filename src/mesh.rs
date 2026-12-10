@@ -67,7 +67,8 @@ impl Mesh {
                     other.mesh.as_ref(),
                 )
             })
-            .map_err(|err| PyValueError::new_err(err.to_string()))?;
+            .map_err(|err| PyValueError::new_err(err.to_string()))?
+            .intersecting;
 
         if intersects || safety_distance == 0.0 {
             return Ok(intersects);
@@ -82,7 +83,8 @@ impl Mesh {
                     other.mesh.as_ref(),
                 )
             })
-            .map_err(|err| PyValueError::new_err(err.to_string()))?;
+            .map_err(|err| PyValueError::new_err(err.to_string()))?
+            .distance;
 
         Ok(distance <= safety_distance)
     }

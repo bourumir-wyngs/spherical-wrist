@@ -166,20 +166,64 @@ impl Robot {
     ) -> PyResult<Vec<Vec<bulk_inverse::JointTuple>>> {
         // Build transforms once per batch, not once per pose.
         let robot = self.build_robot(ee_transform)?;
-        let linear_axis = self
-            .linear_axis_transform(linear_axis_distance)?
-            .map(|pose| pose.inverse());
-        let gantry = self
-            .gantry_transform(gantry_translation)?
-            .map(|pose| pose.inverse());
-        bulk_inverse::inverse_multiple(py, poses, robot.as_ref(), self.degrees, |mut pose| {
-            if let Some(linear_axis) = linear_axis {
-                pose = linear_axis * pose;
-            }
-            if let Some(gantry) = gantry {
-                pose = gantry * pose;
-            }
-            pose
+        let transform = self.inverse_axes_transform(gantry_translation, linear_axis_distance)?;
+        bulk_inverse::inverse_multiple(py, poses, robot.as_ref(), self.degrees, transform)
+    }
+
+    /// Classify a joint configuration in OPW model coordinates.
+    fn branch(&self, joints: Joints) -> PyResult<Option<Branch>> {
+        let joints = joints_to_internal(joints, self.degrees)?;
+        Ok(self.build_robot(None)?.branch(&joints).map(Branch))
+    }
+
+    /// Solve all eight branches of one pose, retaining limit and geometry diagnostics.
+    #[pyo3(signature = (pose, reference=None, ee_transform=None, gantry_translation=None, linear_axis_distance=None))]
+    fn ik(
+        &self,
+        pose: [[f64; 4]; 4],
+        reference: Option<Joints>,
+        ee_transform: Option<[[f64; 4]; 4]>,
+        gantry_translation: Option<[f64; 3]>,
+        linear_axis_distance: Option<f64>,
+    ) -> PyResult<[IKResult; 8]> {
+        let pose = self.remove_external_axes(
+            matrix_to_pose(pose)?,
+            gantry_translation,
+            linear_axis_distance,
+        )?;
+        let reference =
+            transpose_option(reference, |joints| joints_to_internal(joints, self.degrees))?;
+        let robot = self.build_robot(ee_transform)?;
+        Ok(solve_ik(
+            robot.as_ref(),
+            &pose,
+            reference.as_ref(),
+            self.degrees,
+        ))
+    }
+
+    /// Solve independent poses in parallel, preserving all eight branches for every input pose.
+    #[pyo3(signature = (poses, reference=None, ee_transform=None, gantry_translation=None, linear_axis_distance=None))]
+    fn ik_multiple(
+        &self,
+        py: Python<'_>,
+        poses: &Bound<'_, PyAny>,
+        reference: Option<Joints>,
+        ee_transform: Option<[[f64; 4]; 4]>,
+        gantry_translation: Option<[f64; 3]>,
+        linear_axis_distance: Option<f64>,
+    ) -> PyResult<Vec<[IKResult; 8]>> {
+        let robot = self.build_robot(ee_transform)?;
+        let transform = self.inverse_axes_transform(gantry_translation, linear_axis_distance)?;
+        let reference =
+            transpose_option(reference, |joints| joints_to_internal(joints, self.degrees))?;
+        bulk_inverse::map_poses(py, poses, |pose| {
+            solve_ik(
+                robot.as_ref(),
+                &transform(pose),
+                reference.as_ref(),
+                self.degrees,
+            )
         })
     }
 
@@ -334,19 +378,34 @@ impl Robot {
 
     fn remove_external_axes(
         &self,
-        mut pose: Pose,
+        pose: Pose,
         gantry_translation: Option<[f64; 3]>,
         linear_axis_distance: Option<f64>,
     ) -> PyResult<Pose> {
-        if let Some(linear_axis) = self.linear_axis_transform(linear_axis_distance)? {
-            pose = linear_axis.inverse() * pose;
-        }
+        let transform = self.inverse_axes_transform(gantry_translation, linear_axis_distance)?;
+        Ok(transform(pose))
+    }
 
-        if let Some(gantry) = self.gantry_transform(gantry_translation)? {
-            pose = gantry.inverse() * pose;
-        }
-
-        Ok(pose)
+    fn inverse_axes_transform(
+        &self,
+        gantry_translation: Option<[f64; 3]>,
+        linear_axis_distance: Option<f64>,
+    ) -> PyResult<impl Fn(Pose) -> Pose> {
+        let linear_axis = self
+            .linear_axis_transform(linear_axis_distance)?
+            .map(|p| p.inverse());
+        let gantry = self
+            .gantry_transform(gantry_translation)?
+            .map(|p| p.inverse());
+        Ok(move |mut pose| {
+            if let Some(linear_axis) = linear_axis {
+                pose = linear_axis * pose;
+            }
+            if let Some(gantry) = gantry {
+                pose = gantry * pose;
+            }
+            pose
+        })
     }
 
     fn gantry_transform(&self, translation: Option<[f64; 3]>) -> PyResult<Option<Pose>> {

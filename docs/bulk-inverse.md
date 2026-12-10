@@ -1,9 +1,42 @@
 # Bulk Inverse Kinematics
 
-Use `inverse_multiple` to convert many TCP poses in one call. Both `Robot` and
-`KinematicsWithShape` solve poses in parallel in Rust with Rayon. Joint
-constraints apply to every solution; `KinematicsWithShape` also filters
-solutions using its configured collision geometry and safety distances.
+`Robot` and `KinematicsWithShape` offer two ways to solve independent TCP poses
+in parallel. `inverse_multiple` returns joint tuples that pass the configured
+limits and, for shaped robots, collision checks. `ik_multiple` returns all
+eight analytical branches per pose with their configuration and diagnostics.
+Both use Rayon while the Python GIL is released.
+
+## Inspecting configurations
+
+`robot.ik(pose)` returns eight `IKResult` objects in a fixed order.
+`robot.ik_multiple(poses)` gives one such list per input pose, in input order.
+To follow the shoulder, elbow and wrist configuration of a known starting
+position across a batch of targets, look up its branch once.
+
+```python
+branch = robot.branch(start_joints)
+if branch is not None:
+    for slots in robot.ik_multiple(poses, reference=start_joints):
+        candidate = slots[branch.index]
+        if candidate.geometry == "verified" and not candidate.violated_joints:
+            print(candidate.joints, candidate.limit_margin)
+```
+
+The optional six-angle `reference` is shared by all targets. It helps select
+whole turns and choose representative angles at singularities. Omitting it
+uses the joint-limit centers (zero for unrestricted joints). A shaped
+robot also returns every slot. To check scene clearance, call
+`shaped_robot.collides(candidate.joints)` on a verified, in-limit candidate.
+
+| `IKResult` property | Meaning |
+| --- | --- |
+| `branch` | Stable `index` from 0 to 7 and the OPW `shoulder` (first/second), `elbow` (positive/negative), and `wrist` (principal/flipped) choices. |
+| `geometry` | `"verified"` when forward kinematics reproduces the target. Other outcomes are `"no_real_root"`, `"failed_pose_check"`, `"no_representative_found"`, `"invalid_input"` and `"unsupported"`. |
+| `joints` | Six joint angles in the robot's angle unit. Verified and failed-pose-check candidates retain their angles, including limit violations. Slots without a candidate contain six NaNs. |
+| `checked_joints`, `violated_joints` | Zero-based joint indices whose limits were evaluated and those outside their allowed ranges, respectively. |
+| `limit_margin`, `limiting_joint` | Smallest signed clearance to a joint limit in the robot's angle unit and that joint's index. A negative margin measures a violation. An unrestricted candidate has margin +∞, an unevaluated margin is NaN, and the index is `None` when no joint supplies a margin. |
+| `singularities`, `recovery` | Names of singularities and recovery methods, such as `"wrist_zero"` and `"wrist_phase"`. |
+| `family` | Indices of branches in the same geometric family. At a singularity, multiple slots can describe that family. |
 
 ## Inputs And Results
 
@@ -63,7 +96,7 @@ collision-free motion through poses, use
 
 ## Validation Errors
 
-When Rust rejects an individual pose matrix, `inverse_multiple` raises
+When Rust rejects an individual pose matrix, either bulk method raises
 `BatchPoseError`, a subclass of `ValueError`. Its integer `pose_index` attribute
 gives the zero-based index within the supplied batch, without parsing the error
 message. The message also includes the index and validation reason, and
@@ -138,11 +171,10 @@ RAYON_NUM_THREADS=4 python python/examples/bulk_inverse.py --count 100000 --chun
 
 Throughput depends on batch size, geometry complexity, solution counts, and
 available CPU cores. For tiny inputs, input conversion, scheduling, and Python
-result allocation can dominate. The runnable
-[bulk_inverse.py](../python/examples/bulk_inverse.py) example times both robot
-types without opening a visualization window. It uses `create_rx160_robot`
-from [`_common.py`](../python/examples/_common.py) to load the bundled RX160
-meshes for all six links, the base, the tool, and four environment objects.
-The comparison `Robot` uses the same RX160 model, base, tool, and joint
-constraints, so the shaped robot's collision filtering is the difference
-between their results.
+result allocation can dominate.
+
+The RX160 example calls `ik_multiple` in chunks on both robot types. It prints
+the eight branches for a regular target, a wrist singularity and an unreachable
+target. After solving, it checks each verified, in-limit candidate against the
+bundled meshes to report the collision-free branches. [Run the bulk inverse
+example](../python/examples/bulk_inverse.py).

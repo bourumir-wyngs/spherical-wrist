@@ -1,5 +1,7 @@
 use super::*;
 use rs_opw_kinematics::urdf::{UrdfChain as RsUrdfChain, UrdfJointLimit};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 type JointLimit = (&'static str, Option<f64>, Option<f64>);
 
@@ -19,6 +21,28 @@ pub(crate) fn from_urdf_chain(
     degrees: bool,
 ) -> PyResult<UrdfChain> {
     let chain = rs_opw_kinematics::urdf::from_urdf_chain(xml, base_link, tip_link)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    Ok(UrdfChain { chain, degrees })
+}
+
+#[pyfunction]
+#[pyo3(signature = (path, base_link, tip_link, packages, degrees=true))]
+pub(crate) fn import_xacro(
+    py: Python<'_>,
+    path: PathBuf,
+    base_link: &str,
+    tip_link: &str,
+    packages: BTreeMap<String, PathBuf>,
+    degrees: bool,
+) -> PyResult<UrdfChain> {
+    let chain = py
+        .detach(|| {
+            let directories: Vec<_> = packages
+                .iter()
+                .map(|(name, dir)| (name.as_str(), dir.as_path()))
+                .collect();
+            rs_opw_kinematics::urdf::import_xacro(path, base_link, tip_link, &directories)
+        })
         .map_err(|error| PyValueError::new_err(error.to_string()))?;
     Ok(UrdfChain { chain, degrees })
 }

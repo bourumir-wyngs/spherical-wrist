@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import RigidTransform, Rotation
 
-from spherical_wrist import BY_CONSTRAINTS, Robot, UrdfChain, from_urdf_chain
+from spherical_wrist import BY_CONSTRAINTS, Robot, UrdfChain, from_urdf_chain, import_xacro
 
 
 # Synthetic geometry, with a flipped elbow frame and a fixed adapter that
@@ -186,6 +186,48 @@ def test_robot_file_import_accepts_path_and_reports_missing_file(tmp_path: Path)
     )
     with pytest.raises(FileNotFoundError):
         Robot.from_urdf_file(tmp_path / "missing.urdf", "cell", "tip")
+
+
+def test_xacro_expands_package_include_and_macro(tmp_path: Path) -> None:
+    macro = tmp_path / "arm.xacro"
+    arm = URDF.split(">", 1)[1].rsplit("</robot>", 1)[0]
+    arm = arm.replace('"cell"', '"${prefix}cell"').replace("0.45 0 0", "${length} 0 0")
+    macro.write_text(
+        '<robot xmlns:xacro="http://wiki.ros.org/xacro">'
+        f'<xacro:macro name="arm" params="prefix length">{arm}</xacro:macro></robot>',
+        encoding="utf-8",
+    )
+    main = tmp_path / "robot.xacro"
+    main.write_text(
+        '<robot name="test" xmlns:xacro="http://wiki.ros.org/xacro">'
+        '<xacro:include filename="$(find support)/arm.xacro"/>'
+        '<xacro:arm prefix="test_" length="${0.15 * 3}"/></robot>',
+        encoding="utf-8",
+    )
+    packages = {"support": tmp_path}
+    chain = import_xacro(main, "test_cell", "tip", packages=packages, degrees=False)
+    assert isinstance(chain, UrdfChain)
+    assert chain.kinematic_model.c3 == pytest.approx(0.45)
+    assert chain.limits[1].upper == pytest.approx(1.2)
+    robot = Robot.from_xacro(
+        str(main), "test_cell", "tip", packages=packages, sorting_weight=BY_CONSTRAINTS
+    )
+    assert robot.constraints.sorting_weight == BY_CONSTRAINTS
+    joints = (0.2, 0.3, -0.4, 0.5, -0.6, 0.7)
+    assert np.allclose(robot.forward(np.rad2deg(joints)).as_matrix(), _physical_forward(joints))
+    assert np.allclose(chain.to_robot().forward(joints).as_matrix(), _physical_forward(joints))
+
+    with pytest.raises(ValueError, match="support"):
+        import_xacro(main, "test_cell", "tip")
+    with pytest.raises(ValueError, match="base_missing"):
+        import_xacro(main, "base_missing", "tip", packages=packages)
+
+
+def test_xacro_rejects_partial_position_limits(tmp_path: Path) -> None:
+    path = tmp_path / "partial.xacro"
+    path.write_text(URDF.replace('lower="-0.8" ', ""), encoding="utf-8")
+    with pytest.raises(ValueError, match="both position limits"):
+        import_xacro(path, "cell", "tip")
 
 
 @pytest.mark.parametrize(

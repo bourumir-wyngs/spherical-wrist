@@ -6,8 +6,10 @@ from scipy.spatial.transform import RigidTransform, Rotation
 
 from spherical_wrist import (
     BatchPoseError,
+    Branch,
     Constraints,
     Frame,
+    IKResult,
     J2,
     KinematicModel,
     KinematicsWithShape,
@@ -203,6 +205,10 @@ def test_bulk_keeps_entries_when_every_solution_collides() -> None:
     assert all(plain.inverse(pose) for pose in poses)
     assert all(robot.inverse(pose) == [] for pose in poses)
     assert robot.inverse_multiple(_stack(poses)) == [[], [], []]
+    for slots in robot.ik_multiple(_stack(poses)):
+        candidates = [slot for slot in slots if slot.geometry == "verified"]
+        assert len(slots) == 8 and candidates
+        assert all(robot.collides(slot.joints) for slot in candidates)
 
 
 def test_bulk_rejects_conflicting_tool_arguments() -> None:
@@ -306,7 +312,8 @@ def test_internal_bulk_rejects_malformed_matrices_with_value_error(
 
 @pytest.mark.parametrize("shaped", [False, True], ids=["robot", "shaped"])
 @pytest.mark.parametrize("as_stack", [False, True], ids=["sequence", "stack"])
-def test_public_bulk_exposes_invalid_pose_index(shaped: bool, as_stack: bool) -> None:
+@pytest.mark.parametrize("method", ["inverse_multiple", "ik_multiple"])
+def test_public_bulk_exposes_invalid_pose_index(shaped: bool, as_stack: bool, method: str) -> None:
     robot = _robot(shaped)
     # SciPy accepts nonfinite translations; Rust validates them after the public
     # wrapper converts the transforms into a matrix buffer.
@@ -318,7 +325,7 @@ def test_public_bulk_exposes_invalid_pose_index(shaped: bool, as_stack: bool) ->
     )
 
     with pytest.raises(BatchPoseError) as error:
-        robot.inverse_multiple(poses)
+        getattr(robot, method)(poses)
 
     assert isinstance(error.value, ValueError)
     assert type(error.value.pose_index) is int
@@ -352,6 +359,65 @@ def test_internal_bulk_identifies_invalid_pose_in_large_batch(
     )
     assert type(error.value.__cause__) is ValueError
     assert str(error.value.__cause__) == "pose matrix rotation axes must be unit length"
+
+
+@pytest.mark.parametrize("shaped", [False, True], ids=["robot", "shaped"])
+@pytest.mark.parametrize("degrees", [True, False], ids=["degrees", "radians"])
+def test_ik_reports_all_branches_and_signed_limit_margins(shaped: bool, degrees: bool) -> None:
+    # Only J5 has a limit. Its signed clearance at the reference pose is 5 degrees.
+    limits = Constraints((-180,) * 4 + (15, -180), (180,) * 4 + (25, 180))
+    robot = _robot(
+        shaped, degrees=degrees, constraints=limits, base=_transform([40, -20, 70], [7, 20, 11])
+    )
+    joints = _units(_JOINTS[0], degrees)
+    pose = robot.forward(joints)
+    outside = RigidTransform.from_translation([1e9, 1e9, 1e9])
+    inputs = [pose, outside]
+    assert robot.ik_multiple([]) == []
+    reachable, unreachable = robot.ik_multiple(_stack(inputs) if shaped else inputs)
+
+    for slots in [reachable, unreachable]:
+        assert [slot.branch.index for slot in slots] == list(range(8))
+        for index, slot in enumerate(slots):
+            assert isinstance(slot, IKResult) and isinstance(slot.branch, Branch)
+            assert slot.branch.shoulder == ("second" if index & 2 else "first")
+            assert slot.branch.elbow == ("negative" if index & 1 else "positive")
+            assert slot.branch.wrist == ("flipped" if index & 4 else "principal")
+    for slot in unreachable:
+        assert slot.geometry == "no_real_root" and np.isnan(slot.joints).all()
+        assert np.isnan(slot.limit_margin) and slot.limiting_joint is None
+    for slot, single in zip(reachable, robot.ik(pose), strict=True):
+        assert slot.geometry == single.geometry and slot.branch == single.branch
+        np.testing.assert_allclose(slot.joints, single.joints)
+        if slot.geometry == "verified":
+            assert robot.branch(slot.joints) == slot.branch
+            assert slot.checked_joints == [4] and slot.limiting_joint == 4
+            assert slot.violated_joints == ([4] if slot.limit_margin < 0 else [])
+            np.testing.assert_allclose(
+                robot.forward(slot.joints).as_matrix(), pose.as_matrix(), atol=1e-8
+            )
+
+    assert any(slot.violated_joints for slot in reachable)
+    original = reachable[robot.branch(joints).index]
+    np.testing.assert_allclose(original.joints, joints, atol=1e-8)
+    assert original.limit_margin == pytest.approx(5 if degrees else np.deg2rad(5))
+
+
+@pytest.mark.parametrize("degrees", [True, False], ids=["degrees", "radians"])
+def test_ik_reference_selects_singular_representative_with_per_call_tool(degrees: bool) -> None:
+    robot = _robot(False, degrees=degrees)
+    # The reference includes whole turns in the free wrist angles.
+    joints = _units((10.0, 20.0, -70.0, 390.0, 0.0, -350.0), degrees)
+    tool = _transform([10, 40, -50], [15, 4, -30])
+    pose = robot.forward(joints, tool=tool)
+    (batch,) = robot.ik_multiple(pose, reference=joints, tool=tool)
+    for slots in (batch, robot.ik(pose, reference=joints, ee_transform=tool)):
+        slot = slots[robot.branch(joints).index]
+        assert slot.geometry == "verified"
+        assert "wrist_zero" in slot.singularities and "wrist_phase" in slot.recovery
+        assert len(slot.family) == 2 and slot.branch.index in slot.family
+        assert np.isposinf(slot.limit_margin) and slot.checked_joints == []
+        np.testing.assert_allclose(slot.joints, joints, atol=1e-7)
 
 
 def _assert_batches_equal(actual: object, expected: list[list[tuple]]) -> None:

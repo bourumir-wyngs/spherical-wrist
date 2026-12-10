@@ -24,6 +24,7 @@ Use `Robot` for kinematics only:
 - `forward`
 - `inverse`
 - `inverse_multiple`
+- `branch`, `ik` and `ik_multiple`
 - `inverse_continuing`
 - `inverse_5dof`
 - `forward_with_joint_poses`
@@ -32,7 +33,9 @@ Use `Robot` for kinematics only:
 
 Use `inverse_multiple` for many independent TCP poses. It returns one list of
 constraint-filtered joint solutions per pose, solving in parallel in Rust while
-releasing the GIL. See [Bulk Inverse Kinematics](bulk-inverse.md).
+releasing the GIL. To inspect each shoulder, elbow and wrist configuration,
+use `ik_multiple`. Its eight slots per pose include joint-limit and singularity
+diagnostics. See [Bulk Inverse Kinematics](bulk-inverse.md).
 
 Wrist singularities are handled by the inverse solver. Use
 `inverse_continuing(pose, previous_joints)` to preserve joint continuity near
@@ -51,9 +54,11 @@ Use `KinematicsWithShape` when geometry matters. It combines:
 - optional constraints
 - optional safety distances
 
-Its IK methods, including `inverse_multiple`, filter out colliding solutions
-according to the configured safety policy. Path planning and visualization use
-this type.
+Its `inverse` methods, including `inverse_multiple`, filter out colliding
+solutions according to the configured safety policy. The diagnostic methods
+`ik` and `ik_multiple` retain all branches for inspection. Use `collides` to
+check the scene for an individual candidate. Path planning and visualization
+use this type.
 
 ## `Mesh`
 

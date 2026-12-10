@@ -43,6 +43,7 @@ mod cartesian_planner;
 mod constraints;
 mod frame;
 mod helpers;
+mod ik_result;
 mod jacobian;
 mod kinematic_model;
 mod kinematics_with_shape;
@@ -59,6 +60,7 @@ pub(crate) use cartesian_planner::CartesianPlanner;
 pub(crate) use constraints::Constraints;
 pub(crate) use frame::Frame;
 pub(crate) use helpers::*;
+pub(crate) use ik_result::{Branch, IKResult, solve_ik};
 pub(crate) use jacobian::Jacobian;
 pub(crate) use kinematic_model::KinematicModel;
 pub(crate) use kinematics_with_shape::KinematicsWithShape;
@@ -112,6 +114,8 @@ fn spherical_wrist(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MOVE_KIND_JOINT", "joint")?;
     m.add("MOVE_KIND_CARTESIAN", "cartesian")?;
     m.add_class::<AnnotatedJoints>()?;
+    m.add_class::<Branch>()?;
+    m.add_class::<IKResult>()?;
     m.add_class::<CartesianPlanner>()?;
     m.add_class::<Constraints>()?;
     m.add_class::<Frame>()?;
@@ -126,6 +130,7 @@ fn spherical_wrist(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<urdf::UrdfChain>()?;
     m.add_class::<VisualizationHandle>()?;
     m.add_function(wrap_pyfunction!(urdf::from_urdf_chain, m)?)?;
+    m.add_function(wrap_pyfunction!(urdf::import_xacro, m)?)?;
     m.add_function(wrap_pyfunction!(visualize_robot, m)?)?;
     m.add_function(wrap_pyfunction!(visualize_robot_with_safety, m)?)?;
     Ok(())

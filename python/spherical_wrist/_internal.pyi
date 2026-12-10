@@ -1,3 +1,4 @@
+from os import PathLike
 from typing import List, Literal, Tuple, Optional
 
 import numpy as np
@@ -48,6 +49,55 @@ class BatchPoseError(ValueError):
     """A rejected pose matrix, with a zero-based index within its input batch."""
 
     pose_index: int
+
+
+class Branch:
+    @property
+    def index(self) -> int: ...
+
+    @property
+    def shoulder(self) -> Literal["first", "second"]: ...
+
+    @property
+    def elbow(self) -> Literal["positive", "negative"]: ...
+
+    @property
+    def wrist(self) -> Literal["principal", "flipped"]: ...
+
+
+class IKResult:
+    @property
+    def joints(self) -> Joints: ...
+
+    @property
+    def branch(self) -> Branch: ...
+
+    @property
+    def geometry(self) -> Literal[
+        "verified", "no_real_root", "failed_pose_check",
+        "no_representative_found", "invalid_input", "unsupported"
+    ]: ...
+
+    @property
+    def singularities(self) -> List[str]: ...
+
+    @property
+    def recovery(self) -> List[str]: ...
+
+    @property
+    def family(self) -> List[int]: ...
+
+    @property
+    def checked_joints(self) -> List[int]: ...
+
+    @property
+    def violated_joints(self) -> List[int]: ...
+
+    @property
+    def limiting_joint(self) -> Optional[int]: ...
+
+    @property
+    def limit_margin(self) -> float: ...
 
 
 class KinematicModel:
@@ -137,6 +187,15 @@ def from_urdf_chain(
     xml: str,
     base_link: str,
     tip_link: str,
+    degrees: bool = True,
+) -> UrdfChain: ...
+
+
+def import_xacro(
+    path: str | PathLike[str],
+    base_link: str,
+    tip_link: str,
+    packages: dict[str, str | PathLike[str]],
     degrees: bool = True,
 ) -> UrdfChain: ...
 
@@ -236,6 +295,14 @@ class KinematicsWithShape:
         self,
         poses: npt.NDArray[np.float64],
     ) -> List[List[Joints]]: ...
+
+    def branch(self, joints: Joints) -> Optional[Branch]: ...
+
+    def ik(self, pose: Matrix4, reference: Optional[Joints] = None) -> List[IKResult]: ...
+
+    def ik_multiple(
+        self, poses: npt.NDArray[np.float64], reference: Optional[Joints] = None
+    ) -> List[List[IKResult]]: ...
 
     def inverse_continuing(
         self,
@@ -439,6 +506,26 @@ class Robot:
         gantry_translation: Optional[Point3] = None,
         linear_axis_distance: Optional[float] = None,
     ) -> List[List[Joints]]: ...
+
+    def branch(self, joints: Joints) -> Optional[Branch]: ...
+
+    def ik(
+        self,
+        pose: Matrix4,
+        reference: Optional[Joints] = None,
+        ee_transform: Optional[Matrix4] = None,
+        gantry_translation: Optional[Point3] = None,
+        linear_axis_distance: Optional[float] = None,
+    ) -> List[IKResult]: ...
+
+    def ik_multiple(
+        self,
+        poses: npt.NDArray[np.float64],
+        reference: Optional[Joints] = None,
+        ee_transform: Optional[Matrix4] = None,
+        gantry_translation: Optional[Point3] = None,
+        linear_axis_distance: Optional[float] = None,
+    ) -> List[List[IKResult]]: ...
 
     def inverse_continuing(
         self,

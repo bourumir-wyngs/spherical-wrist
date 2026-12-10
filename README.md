@@ -71,13 +71,13 @@ The same script is in [python/examples/readme_intro.py](https://github.com/bouru
 ## What It Does
 
 - analytical forward and inverse kinematics for spherical-wrist industrial arms
-- URDF import by base and tip link, including fixed adapters, joint limits,
-  and base/tool transforms
+- URDF and Xacro import by base and tip link, including Xacro package
+  includes, fixed adapters, joint limits, and base/tool transforms
 - continuing inverse kinematics that handles wrist singularities with a
   previous joint position
 - optional joint constraints and solution ranking
-- bulk inverse kinematics, optionally filtering solutions against constraints and collision geometry.
-  This method is parallelized, all solutions are returned for each pose
+- parallel bulk inverse kinematics with filtered joint solutions or all eight
+  shoulder, elbow and wrist configurations with limit and singularity diagnostics
 - 5-DOF inverse kinematics for tools that do not care about J6 rotation
 - base, tool, frame, and parallelogram transforms
 - mesh loading and collision/proximity checks
@@ -144,10 +144,9 @@ Arm and wrist singularities can occur together.
 
 The most useful examples are:
 
-- [bulk_inverse.py](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/python/examples/bulk_inverse.py): converts pose stacks
-  with both robot types using the bundled RX160 meshes, applies constraints and
-  collision filtering, and processes large inputs in chunks without opening a
-  window.
+- The bulk IK example solves batches of regular, singular and unreachable
+  targets, prints their analytical configurations, and checks candidate joints
+  against the bundled RX160 collision scene. [bulk_inverse.py](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/python/examples/bulk_inverse.py)
 - [cartesian_stroke.py](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/python/examples/cartesian_stroke.py): builds a shaped
   Staubli RX160 robot, plans a Cartesian TCP stroke, annotates the path, and
   plays it in the visualization window.
@@ -210,7 +209,7 @@ Windows:
 - [Quickstart](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/quickstart.md)
 - [Core Concepts](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/concepts.md)
 - [Robot Models](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/robots.md)
-- [Importing URDF](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/urdf.md)
+- [Importing URDF and Xacro](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/urdf.md)
 - [Transforms And Units](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/transforms-and-units.md)
 - [Bulk Inverse Kinematics](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/bulk-inverse.md)
 - [Jacobian](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/jacobian.md)
@@ -240,7 +239,8 @@ distance queries, path planning, or visualization.
 Use `inverse_multiple` on either robot type to convert large stacks of SciPy
 `RigidTransform` poses to a list of solution lists. Each pose is solved
 independently in parallel; constraints and the shaped robot's collision policy
-filter its solutions. See the
+filter its solutions. Use `ik_multiple` to inspect all eight branches for each
+pose, including unreachable branches and joint-limit violations. See the
 [bulk conversion guide](https://github.com/bourumir-wyngs/spherical-wrist/blob/master/docs/bulk-inverse.md).
 
 Use `RRTPlanner` when you want to move the robot between the two known poses.

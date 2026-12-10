@@ -11,7 +11,7 @@ Start here:
 Task guides:
 
 - [Robot Models](robots.md)
-- [Importing URDF](urdf.md)
+- [Importing URDF and Xacro](urdf.md)
 - [Transforms And Units](transforms-and-units.md)
 - [Bulk Inverse Kinematics](bulk-inverse.md)
 - [Jacobian](jacobian.md)

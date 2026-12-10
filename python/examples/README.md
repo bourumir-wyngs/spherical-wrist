@@ -25,11 +25,10 @@ Python API.
 : More complete singularity and 5-DOF IK demonstration.
 
 `bulk_inverse.py`
-: Parallel Rust `inverse_multiple` for both `Robot` and `KinematicsWithShape`,
-including joint constraints, environment collision filtering, and chunked pose
-stacks. Uses `create_rx160_robot` from `_common.py` with the bundled RX160 link,
-base, tool, and environment meshes, plus a matching `Robot` for comparison.
-Runs without a window. For example:
+: Calls `ik_multiple` on both `Robot` and `KinematicsWithShape` using chunked
+pose stacks. Prints the shoulder, elbow and wrist choices for a regular pose,
+a wrist singularity and an unreachable target. Checks the joints of verified
+branches against the limits and bundled RX160 collision scene. Run it with
 
 ```bash
 python python/examples/bulk_inverse.py --count 10000 --chunk-size 2000
@@ -50,6 +49,17 @@ result in the visualization window.
 Use this when the TCP does not need to follow a specific Cartesian line.
 
 ## Geometry And Robot Setup
+
+Run the Xacro import example to see the FANUC M-6iB joint limits and home
+tool position. It resolves the ROS package include using the bundled
+`fanuc_resources` directory. [xacro_import.py](xacro_import.py)
+
+```bash
+python python/examples/xacro_import.py
+```
+
+The robot description comes from ROS-Industrial via the
+[rs-opw-kinematics FANUC fixtures](https://github.com/bourumir-wyngs/rs-opw-kinematics/tree/7d05498eaedb099195e9352a326f0d85e418ffa6/src/tests/data/fanuc).
 
 `complete_visible_robot.py`
 : Builds the shaped RX160 robot, checks collisions, solves IK, and opens the
