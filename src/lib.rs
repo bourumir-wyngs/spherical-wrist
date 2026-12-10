@@ -1,4 +1,3 @@
-use glam::{DMat3, DQuat, DVec3, Mat3, Vec3};
 use parry3d::math::Pose as ParryPose;
 use parry3d::shape::TriMesh;
 use pyo3::exceptions::PyValueError;
@@ -15,6 +14,7 @@ use rs_opw_kinematics::collisions::{
 };
 use rs_opw_kinematics::constraints::{BY_CONSTRAINS, BY_PREV, Constraints as RsConstraints};
 use rs_opw_kinematics::frame::{Frame as RsFrame, FrameTransform as RsFrameTransform};
+use rs_opw_kinematics::glam::{DMat3, DQuat, DVec3, Mat3, Quat, Vec3};
 use rs_opw_kinematics::jacobian::Jacobian as RsJacobian;
 use rs_opw_kinematics::kinematic_traits::{
     CONSTRAINT_CENTERED, ENV_START_IDX, J_BASE, J_TOOL, J1, J2, J3, J4, J5, J6, Joints, Kinematics,

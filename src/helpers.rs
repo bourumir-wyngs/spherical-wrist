@@ -402,7 +402,7 @@ pub(crate) fn matrix_to_parry_pose(matrix: [[f64; 4]; 4]) -> PyResult<ParryPose>
         validate_f32(value, "pose matrix")?;
     }
 
-    let pose = Pose32::try_from_parts(translation, glam::Quat::from_mat3(&rotation))
+    let pose = Pose32::try_from_parts(translation, Quat::from_mat3(&rotation))
         .map_err(|error| PyValueError::new_err(format!("invalid pose matrix: {error}")))?;
 
     Ok(ParryPose::from_parts(pose.translation, pose.rotation))

@@ -5212,7 +5212,6 @@ dependencies = [
 name = "spherical-wrist"
 version = "0.0.7"
 dependencies = [
- "glam",
  "parry3d",
  "pyo3",
  "rayon",
