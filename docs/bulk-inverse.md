@@ -112,8 +112,7 @@ except BatchPoseError as exc:
     print(exc.__cause__)  # original matrix validation error
 ```
 
-For a chunk beginning at `start`, the index in the complete input is
-`start + exc.pose_index`. If several matrices are invalid, parallel validation
+If several matrices are invalid, parallel validation
 may report any one of their indices. Whole-batch shape or type errors remain
 ordinary `ValueError` or `TypeError` exceptions, without `pose_index`. SciPy may
 also reject malformed matrices when constructing `RigidTransform` objects,
@@ -139,41 +138,24 @@ the motions between poses or choose a continuous branch. See
 
 ## Large Batches
 
-The binding copies the matrix data into an owned contiguous buffer before
-releasing Python's GIL. Validation, IK solving, constraint and collision
-filtering, and joint-unit conversion run in Rust while the GIL is released.
-Python result objects are created after reacquiring the GIL. A transform stack
-avoids a Python loop over input poses, and returned tuples are assembled by the
-native binding.
-
-All results are materialized for a call. For very large inputs, process chunks
-and consume or write each chunk before requesting the next one:
-
-```python
-chunk_size = 10_000
-for start in range(0, len(poses), chunk_size):
-    chunk = poses[start:start + chunk_size]
-    solutions = robot.inverse_multiple(chunk)
-    # Replace this with writing or processing these results; do not retain
-    # every chunk if the goal is to limit result memory.
-    print(start, sum(len(per_pose) for per_pose in solutions))
-```
-
-If the poses themselves are too large to hold in memory, read matrix chunks
-from the data source and construct one `RigidTransform` stack per chunk.
+Pass the full transform stack in one call. The Rust binding copies its matrix
+buffer, releases the GIL, and lets Rayon distribute the poses across workers.
+Results retain input order. Memory use grows with the batch size because the
+call returns all results together. For `ik_multiple`, that includes eight
+`IKResult` objects per pose.
 
 Rayon uses its global worker pool. To limit worker threads, set
 `RAYON_NUM_THREADS` before the first parallel operation, for example:
 
 ```bash
-RAYON_NUM_THREADS=4 python python/examples/bulk_inverse.py --count 100000 --chunk-size 10000
+RAYON_NUM_THREADS=4 python python/examples/bulk_inverse.py
 ```
 
 Throughput depends on batch size, geometry complexity, solution counts, and
 available CPU cores. For tiny inputs, input conversion, scheduling, and Python
 result allocation can dominate.
 
-The RX160 example calls `ik_multiple` in chunks on both robot types. It prints
+The RX160 example calls `ik_multiple` once per robot type. It prints
 the eight branches for a regular target, a wrist singularity and an unreachable
 target. After solving, it checks each verified, in-limit candidate against the
 bundled meshes to report the collision-free branches. [Run the bulk inverse

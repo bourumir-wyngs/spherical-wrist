@@ -627,8 +627,7 @@ class Robot:
         Rust solves the poses in parallel with Rayon while releasing the Python
         GIL. Prefer a SciPy ``RigidTransform`` stack for large batches: its
         matrices pass to Rust as one contiguous float64 array without a Python
-        loop over poses. All results are materialized; process huge inputs in
-        chunks when the resulting Python joint tuples would exceed memory.
+        loop over poses. The returned list holds all solutions for the batch.
 
         :param poses: A ``RigidTransform`` stack with matrix shape ``(n, 4, 4)``,
             a sequence of individual ``RigidTransform`` objects, or one pose.
@@ -863,8 +862,8 @@ class KinematicsWithShape:
         settings as ``inverse``. Rust solves poses in parallel with Rayon while
         releasing the Python GIL. Prefer a SciPy ``RigidTransform`` stack for
         large batches to pass one contiguous float64 matrix array to Rust
-        without a Python loop over poses. All results are materialized; process
-        huge inputs in chunks to bound memory use.
+        without a Python loop over poses. The returned list holds all solutions
+        for the batch.
 
         :param poses: A ``RigidTransform`` stack with matrix shape ``(n, 4, 4)``,
             a sequence of individual ``RigidTransform`` objects, or one pose.

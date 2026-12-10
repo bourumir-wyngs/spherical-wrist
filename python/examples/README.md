@@ -25,13 +25,13 @@ Python API.
 : More complete singularity and 5-DOF IK demonstration.
 
 `bulk_inverse.py`
-: Calls `ik_multiple` on both `Robot` and `KinematicsWithShape` using chunked
-pose stacks. Prints the shoulder, elbow and wrist choices for a regular pose,
+: Passes three poses to `ik_multiple` once per robot type.
+Prints the shoulder, elbow and wrist choices for a regular pose,
 a wrist singularity and an unreachable target. Checks the joints of verified
 branches against the limits and bundled RX160 collision scene. Run it with
 
 ```bash
-python python/examples/bulk_inverse.py --count 10000 --chunk-size 2000
+python python/examples/bulk_inverse.py
 ```
 
 See [Bulk Inverse Kinematics](../../docs/bulk-inverse.md) for the result format,
